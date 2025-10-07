@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Event Seat Selector 🎟️</title>
+    <style>
+        /* Minimalistic warm color palette */
+        body {
+            font-family: 'Arial', sans-serif;
+            background-color: #fdf6f0; /* light cream */
+            color: #5a3e36; /* dark brown */
+            text-align: center;
+            padding: 20px;
+        }
+        h1 {
+            color: #b85c38; /* warm orange */
+            margin-bottom: 15px;
+        }
+        #stage {
+            border: 3px solid #d9a066; /* golden brown */
+            padding: 10px;
+            margin: 20px auto;
+            width: 80%;
+            background-color: #f2d8b3; /* soft light brown */
+            font-size: 1.3em;
+            border-radius: 8px;
+        }
+        #seat-map {
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            gap: 8px;
+            width: 80%;
+            margin: 20px auto;
+        }
+        .seat {
+            padding: 12px 5px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9em;
+            font-weight: bold;
+            text-align: center;
+            transition: all 0.2s;
+        }
+        .seat.available {
+            background-color: #e0a96d; /* soft orange */
+            color: #fff;
+        }
+        .seat.available:hover {
+            background-color: #d18b3b; /* darker orange */
+            transform: scale(1.05);
+        }
+        .seat.booked {
+            background-color: #a36f5a; /* brown */
+            color: #fff;
+            cursor: not-allowed;
+            opacity: 0.7;
+        }
+        .seat.selected {
+            border: 2px solid #5a3e36;
+            box-shadow: 0 0 5px #5a3e36;
+        }
+        .controls {
+            margin-bottom: 20px;
+            padding: 15px;
+            background-color: #f7e4d3; /* light beige */
+            border-radius: 10px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 15px;
+        }
+        select, button {
+            padding: 10px;
+            border-radius: 5px;
+            border: 1px solid #b85c38;
+            font-size: 1em;
+            cursor: pointer;
+            background-color: #fff0e5;
+            color: #5a3e36;
+        }
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        #message-area {
+            min-height: 40px;
+            line-height: 40px;
+            color: #b85c38;
+            font-size: 1.1em;
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🎟️ Event Seat Selector</h1>
+
+    <div class="controls">
+        <label for="persona-select">I am:</label>
+        <select id="persona-select">
+            <option value="VIP Guest 🎟️">VIP Guest 🎟️</option>
+            <option value="Regular Attendee 🎫">Regular Attendee 🎫</option>
+            <option value="Early Bird ⏰">Early Bird ⏰</option>
+            <option value="Last-Minute Booker 🏃">Last-Minute Booker 🏃</option>
+        </select>
+        <button onclick="fetchSeats()">Refresh Seat Map</button>
+        <button id="confirmBtn" disabled onclick="confirmBooking()">Confirm Booking ✅</button>
+    </div>
+
+    <div id="message-area">Select your persona and pick a seat!</div>
+
+    <div id="stage">THE GRAND EVENT HALL</div>
+
+    <div id="seat-map"></div>
+
+    <script>
+        const seatMap = document.getElementById('seat-map');
+        const personaSelect = document.getElementById('persona-select');
+        const messageArea = document.getElementById('message-area');
+        const confirmBtn = document.getElementById('confirmBtn');
+
+        let selectedSeatId = null;
+
+        async function fetchSeats() {
+            try {
+                const response = await fetch('/api/seats');
+                const seats = await response.json();
+                renderSeats(seats);
+            } catch (error) {
+                messageArea.innerHTML = '🚨 Error contacting server!';
+                console.error(error);
+            }
+        }
+
+        function renderSeats(seats) {
+            seatMap.innerHTML = '';
+            seats.forEach(seat => {
+                const seatDiv = document.createElement('div');
+                seatDiv.className = 'seat';
+                seatDiv.dataset.id = seat.id;
+
+                if (seat.is_booked) {
+                    seatDiv.classList.add('booked');
+                    seatDiv.innerHTML = `${seat.label}<br>${seat.status_msg.split(': ')[1]}`;
+                } else {
+                    seatDiv.classList.add('available');
+                    seatDiv.innerHTML = `${seat.label}<br>Available`;
+                    seatDiv.onclick = () => {
+                        const prev = document.querySelector('.seat.selected');
+                        if (prev) prev.classList.remove('selected');
+                        seatDiv.classList.add('selected');
+                        selectedSeatId = seat.id;
+                        confirmBtn.disabled = false;
+                        messageArea.innerHTML = `Selected Seat: ${seat.label}. Click "Confirm Booking" to book!`;
+                    };
+                }
+
+                seatMap.appendChild(seatDiv);
+            });
+        }
+
+        async function confirmBooking() {
+            if (!selectedSeatId) return;
+            const persona = personaSelect.value;
+
+            try {
+                const response = await fetch('/api/book', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ seat_id: selectedSeatId, persona })
+                });
+
+                const result = await response.json();
+                if (response.ok) {
+                    messageArea.innerHTML = `🥳 ${result.message}`;
+                } else {
+                    messageArea.innerHTML = `⚠️ Booking Failed! ${result.message}`;
+                }
+
+                selectedSeatId = null;
+                confirmBtn.disabled = true;
+                fetchSeats();
+            } catch (err) {
+                messageArea.innerHTML = '🚨 Network Error!';
+                console.error(err);
+            }
+        }
+
+        fetchSeats();
+    </script>
+</body>
+</html>
